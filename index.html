@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Duel — онлайн-дуэль змей</title>
+<meta name="description" content="Многопользовательская игра «Snake Duel»: два игрока за одним компьютером или дуэль по сети через WebRTC. Один HTML-файл, без сервера.">
+<meta name="theme-color" content="#0b1220">
+<style>
+  :root{
+    --bg: #0b1220;
+    --bg-2: #101a2e;
+    --panel: rgba(20, 33, 61, 0.72);
+    --line: rgba(120, 150, 210, 0.22);
+    --text: #e8eefc;
+    --muted: #9fb0d0;
+    --accent: #4f8cff;
+    --accent-2: #7c5cff;
+    --good: #37d67a;
+    --p1: #37d67a;
+    --p2: #ffb454;
+    --radius: 14px;
+    --radius-s: 10px;
+    --space: 18px;
+    --danger: #ff5d73;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, #16224a 0%, transparent 55%),
+      radial-gradient(900px 500px at 110% 110%, #1a1538 0%, transparent 50%),
+      var(--bg);
+    color: var(--text);
+    display:flex;
+    justify-content:center;
+    min-height:100%;
+    line-height:1.4;
+    overflow-x:hidden;
+  }
+  #app{
+    width:100%;
+    max-width:1000px;
+    display:flex;
+    flex-direction:column;
+    gap:var(--space);
+    padding:20px;
+  }
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+  h1{
+    font-size:clamp(20px, 3.4vw, 28px);
+    margin:0;
+    letter-spacing:.3px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  h1 .mark{
+    width:14px;height:14px;border-radius:4px;
+    display:inline-block;
+    background:linear-gradient(135deg,var(--p1),var(--p2));
+    box-shadow:0 0 14px rgba(124,92,255,.7);
+  }
+  .badge{
+    font-size:12px;color:var(--muted);
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:5px 11px;
+    white-space:nowrap;
+  }
+  .stage{
+    position:relative;
+    background:linear-gradient(180deg,var(--bg-2),#0d1526);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:14px;
+    min-height:320px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+    box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.02);
+  }
+  canvas{
+    width:100%;
+    max-height:78vh;
+    height:auto;
+    display:block;
+  }
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius-s);
+    padding:14px 16px;
+  }
+  .scores{
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    gap:12px;
+    align-items:center;
+    margin-top:2px;
+  }
+  .score{
+    text-align:center;
+    padding:8px 10px;
+    border-radius:var(--radius-s);
+    border:1px solid var(--line);
+    background:rgba(0,0,0,.15);
+  }
+  .score b{ font-size:26px; display:block; }
+  .score small{ color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .score.s1 b{ color:var(--p1); }
+  .score.s2 b{ color:var(--p2); }
+  .vs{ font-size:18px; color:var(--muted); font-weight:700; }
+  .bars{ grid-column:1 / -1; }
+  .health{
+    height:8px;border-radius:6px;background:#00000040;overflow:hidden;
+    display:flex;gap:4px;padding:1px;
+  }
+  .health i{ flex:1;border-radius:4px;background:rgba(255,255,255,.06); transition:background .2s; }
+  .health i.on-a{ background:var(--p1); }
+  .health i.on-b{ background:var(--p2); }
+  .msg{ text-align:center; min-height:22px; color:var(--accent); font-weight:600; margin-top:8px; }
+  .controls{ display:flex; gap:16px; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; }
+  .controls .col{ min-width:190px; }
+  .controls h2{ font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; margin:0 0 8px; }
+  kbd{
+    background:#00000055;border:1px solid var(--line);border-bottom-width:2px;
+    border-radius:6px;padding:1px 7px;font-family:inherit;font-size:13px;color:var(--text);
+  }
+  .controls p{ margin:4px 0; font-size:14px; }
+  .bar{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    flex-wrap:wrap;
+  }
+  button{
+    font-family:inherit;cursor:pointer;
+    background:linear-gradient(180deg,#1a2747,#14203c);
+    color:var(--text);
+    border:1px solid var(--line);
+    border-radius:var(--radius-s);
+    padding:9px 15px;
+    font-size:14px;
+    transition:filter .15s, transform .1s, border-color .15s;
+    min-height:40px;
+  }
+  button:hover{ filter:brightness(1.15); }
+  button:active{ transform:translateY(1px); }
+  button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  button.primary{
+    background:linear-gradient(180deg,var(--accent),#3a6fe0);
+    border-color:#5b95ff;
+  }
+  button:disabled{ opacity:.5; cursor:not-allowed; }
+  .banner{
+    position:absolute;inset:0;
+    display:flex;align-items:flex-start;justify-content:center;
+    background:rgba(8,12,22,.62);backdrop-filter:blur(2px);
+    border-radius:var(--radius);
+    z-index:5;
+    text-align:center;
+    padding:16px;
+    overflow:auto;
+  }
+  .banner > div{ margin:auto; max-width:480px; width:100%; }
+  .banner h2{ margin:0 0 6px; font-size:30px; }
+  .banner p{ color:var(--muted); margin:6px 0 16px; }
+  .banner .btns{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .offline-badge{
+    position:absolute;top:10px;right:12px;z-index:6;
+    font-size:11px;color:var(--muted);
+    background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:999px;padding:3px 9px;
+  }
+  .net{ display:flex; flex-direction:column; gap:10px; text-align:left; }
+  .net .row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  textarea{
+    width:100%;min-height:70px;resize:vertical;
+    background:#0a0f1e;color:var(--text);
+    border:1px solid var(--line);border-radius:var(--radius-s);
+    padding:8px;font-family:Consolas,monospace;font-size:12px;
+  }
+  label{ font-size:12.5px; color:var(--muted); display:block; margin:8px 0 4px; }
+  .net h3{ margin:6px 0 2px; font-size:15px; }
+  .net p.tip{ font-size:13px; color:var(--muted); margin:0 0 6px; }
+  .status-line{ font-size:13px; font-weight:600; }
+  .status-line.ok{ color:var(--good); display:block; margin-top:8px; }
+  .status-line.wait{ color:var(--accent); }
+  .hidden{ display:none !important; }
+  .err{ color:var(--danger); font-size:13px; }
+  .hr{ border:none; border-top:1px solid var(--line); margin:8px 0; }
+  @media (prefers-reduced-motion: reduce){
+    *{ animation:none !important; transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="mark"></span> Snake Duel</h1>
+    <span class="badge" id="netbadge">Офлайн · без сервера</span>
+  </header>
+
+  <div class="stage">
+    <span class="offline-badge" id="runmode">1 файл · скачай и играй</span>
+    <canvas id="game" width="720" height="468" aria-label="Игровое поле дуэли змей"></canvas>
+
+    <div class="banner" id="banner-menu">
+      <div>
+        <h2>Готов к игре</h2>
+        <p>Игра на двоих за одним компьютером или дуэль по сети без сервера.</p>
+        <div class="btns">
+          <button class="primary" id="btn-local">Локально · 2 игрока</button>
+          <button id="btn-net">По сети (WebRTC)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner hidden" id="banner-net">
+      <div class="net">
+        <h2 style="margin:0 0 4px">Сетевая дуэль</h2>
+        <p class="tip">WebRTC: соединение напрямую между устройствами, без сервера. Коды передай любым мессенджером.</p>
+
+        <h3>1 · Ты хост</h3>
+        <div class="row">
+          <button class="primary" id="btn-host">Создать комнату</button>
+        </div>
+        <div class="hidden" id="host-block">
+          <label for="host-offer">Код приглашения — отправь второму игроку:</label>
+          <textarea id="host-offer" readonly spellcheck="false"></textarea>
+          <button id="btn-copy-offer">Копировать код</button>
+          <label for="host-answer">Вставь ответ второго игрока:</label>
+          <textarea id="host-answer" spellcheck="false" placeholder="Вставь сюда код-ответ…"></textarea>
+          <button class="primary" id="btn-answer">Подключить</button>
+        </div>
+        <p class="status-line wait hidden" id="host-status"></p>
+
+        <hr class="hr">
+
+        <h3>2 · Ты гость</h3>
+        <div id="join-block">
+          <label for="join-offer">Вставь код приглашения от хоста:</label>
+          <textarea id="join-offer" spellcheck="false" placeholder="Вставь сюда код приглашения…"></textarea>
+          <button class="primary" id="btn-join">Создать ответ</button>
+          <div class="hidden" id="join-answer-block">
+            <label for="join-answer">Скопируй ответ и отправь хосту:</label>
+            <textarea id="join-answer" readonly spellcheck="false"></textarea>
+            <button id="btn-copy-answer">Копировать ответ</button>
+          </div>
+        </div>
+        <p class="status-line wait hidden" id="join-status"></p>
+
+        <p class="status-line ok hidden" id="net-ready"></p>
+        <p class="err hidden" id="net-err"></p>
+        <div class="row" style="margin-top:4px">
+          <button id="btn-net-back">← Назад</button>
+          <button class="primary hidden" id="btn-net-start">Начать дуэль</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner hidden" id="banner-pause">
+      <div>
+        <h2 id="pause-title">Пауза</h2>
+        <p id="pause-sub">Игра остановлена.</p>
+        <div class="btns">
+          <button class="primary" id="btn-resume">Продолжить</button>
+          <button id="btn-restart">Заново</button>
+          <button id="btn-quit">В меню</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner hidden" id="banner-over">
+      <div>
+        <h2 id="over-title">Победа!</h2>
+        <p id="over-sub">Отличная игра.</p>
+        <div class="btns">
+          <button class="primary" id="btn-again">Ещё раз</button>
+          <button id="btn-over-quit">В меню</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="scores">
+      <div class="score s1"><small>Зелёная</small><b id="p1score">0</b></div>
+      <div class="vs">VS</div>
+      <div class="score s2"><small>Оранжевая</small><b id="p2score">0</b></div>
+      <div class="bars">
+        <div class="health" id="health" aria-hidden="true"></div>
+        <div class="msg" id="msg" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel controls">
+    <div class="col">
+      <h2>Зелёная · Игрок 1</h2>
+      <p><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> — движение</p>
+    </div>
+    <div class="col">
+      <h2>Оранжевая · Игрок 2</h2>
+      <p><kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> — движение</p>
+    </div>
+    <div class="col">
+      <h2>Прочее</h2>
+      <p><kbd>Space</kbd> — пауза · <kbd>Enter</kbd> — заново</p>
+    </div>
+    <div class="bar" style="width:100%">
+      <span class="badge">Локально: 1 клавиатура · Сеть: 2 устройства</span>
+      <button id="btn-pause">Пауза</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Константы ---------- */
+  const COLS = 40, ROWS = 26;
+  const CELL = 18;
+  const TICK_MS = 130;
+  const START_LEN = 5;
+  const GROW = 3;
+  const P1 = { r:55, g:214, b:122 };
+  const P2 = { r:255, g:180, b:84 };
+
+  const DIR = {
+    KeyW:[0,-1], KeyA:[-1,0], KeyS:[0,1], KeyD:[1,0],
+    ArrowUp:[0,-1], ArrowLeft:[-1,0], ArrowDown:[0,1], ArrowRight:[1,0]
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  const canvas = $('game');
+  const ctx = canvas.getContext('2d', { alpha:false });
+
+  /* ---------- Состояние ---------- */
+  const state = {
+    mode: 'menu',
+    snakes: [
+      { alive:true, dir:[1,0], grow:0, cells:[], color:P1 },
+      { alive:true, dir:[-1,0], grow:0, cells:[], color:P2 },
+    ],
+    food: null,
+    tick: 0,
+    foodEaten: 0,
+    winner: null,
+  };
+
+  const net = {
+    pc:null, dc:null, role:null,
+    running:false
+  };
+
+  const turnQueue = [[], []];
+
+  let rafId = null;
+  let running = false;
+
+  /* ---------- Инициализация змей ---------- */
+  function resetSnake(s){
+    s.alive = true;
+    s.grow = 0;
+    s.cells = [];
+    if (s.color === P1){
+      const c = Math.floor(COLS*0.15);
+      for (let i=0;i<START_LEN;i++) s.cells.push([c-i, Math.floor(ROWS/2)]);
+      s.dir = [1,0];
+    } else {
+      const c = Math.floor(COLS*0.85);
+      for (let i=0;i<START_LEN;i++) s.cells.push([c+i, Math.floor(ROWS/2)]);
+      s.dir = [-1,0];
+    }
+  }
+
+  function resetGame(){
+    state.snakes.forEach(resetSnake);
+    state.tick = 0;
+    state.foodEaten = 0;
+    state.winner = null;
+    turnQueue[0].length = 0;
+    turnQueue[1].length = 0;
+    state.food = spawnFood();
+  }
+
+  function occupiedSet(){
+    const set = new Set();
+    state.snakes.forEach(s=>{
+      if (!s.alive) return;
+      s.cells.forEach(c=>set.add(c[0]+','+c[1]));
+    });
+    return set;
+  }
+
+  function spawnFood(){
+    const set = occupiedSet();
+    const free = [];
+    for (let y=0;y<ROWS;y++)
+      for (let x=0;x<COLS;x++)
+        if (!set.has(x+','+y)) free.push([x,y]);
+    if (!free.length) return null;
+    return free[Math.floor(Math.random()*free.length)];
+  }
+
+  /* ---------- Управление ---------- */
+  function queueDir(i, d){
+    if (!d) return;
+    if (d[0]===0 && d[1]===0) return;
+    const q = turnQueue[i];
+    const base = q.length ? q[q.length-1] : state.snakes[i].dir;
+    if (d[0]===-base[0] && d[1]===-base[1]) return;
+    if (d[0]===base[0] && d[1]===base[1]) return;
+    if (q.length < 2) q.push(d);
+  }
+
+  function consumeTurn(i){
+    const s = state.snakes[i];
+    const q = turnQueue[i];
+    if (!q.length) return;
+    if (!s.alive){ q.length = 0; return; }
+    const d = q.shift();
+    if (!(d[0]===-s.dir[0] && d[1]===-s.dir[1])) s.dir = d;
+  }
+
+  /* ---------- Шаг симуляции ---------- */
+  function step(){
+    state.tick++;
+    consumeTurn(0);
+    consumeTurn(1);
+
+    const heads = state.snakes.map(s => s.alive ? [s.cells[0][0]+s.dir[0], s.cells[0][1]+s.dir[1]] : null);
+    const eats = state.snakes.map((s,i)=> s.alive && state.food &&
+      heads[i][0]===state.food[0] && heads[i][1]===state.food[1]);
+
+    state.snakes.forEach((s,i)=>{ if (s.alive) s.cells.unshift([heads[i][0], heads[i][1]]); });
+
+    let ate = false;
+    state.snakes.forEach((s,i)=>{
+      if (!s.alive) return;
+      if (eats[i]){ s.grow += GROW; state.foodEaten++; ate = true; }
+      if (s.grow > 0) s.grow--;
+      else s.cells.pop();
+    });
+
+    if (ate) state.food = spawnFood();
+
+    checkDeaths();
+    broadcast();
+  }
+
+  function checkDeaths(){
+    const deaths = [false, false];
+    state.snakes.forEach((s,i)=>{
+      if (!s.alive) return;
+      const [hx,hy] = s.cells[0];
+      if (hx<0 || hx>=COLS || hy<0 || hy>=ROWS){ deaths[i]=true; return; }
+      for (let j=1;j<s.cells.length;j++){
+        if (s.cells[j][0]===hx && s.cells[j][1]===hy){ deaths[i]=true; return; }
+      }
+      const other = state.snakes[(i+1)%2];
+      if (other.alive){
+        for (let j=0;j<other.cells.length;j++){
+          if (other.cells[j][0]===hx && other.cells[j][1]===hy){ deaths[i]=true; return; }
+        }
+      }
+    });
+
+    // лобовое столкновение «в одну клетку» — ничья
+    if (state.snakes[0].alive && state.snakes[1].alive){
+      const h0 = state.snakes[0].cells[0], h1 = state.snakes[1].cells[0];
+      if (h0[0]===h1[0] && h0[1]===h1[1]){ deaths[0]=true; deaths[1]=true; }
+    }
+
+    if (deaths[0]) state.snakes[0].alive = false;
+    if (deaths[1]) state.snakes[1].alive = false;
+
+    if (!state.snakes[0].alive && !state.snakes[1].alive) state.winner = 'draw';
+    else if (!state.snakes[0].alive) state.winner = 1;
+    else if (!state.snakes[1].alive) state.winner = 0;
+
+    if (state.winner !== null){
+      endGame(state.winner);
+    } else if (!state.food){
+      state.winner = state.snakes[0].cells.length >= state.snakes[1].cells.length ? 0 : 1;
+      endGame(state.winner);
+    }
+  }
+
+  /* ---------- Завершение ---------- */
+  function displayOver(winner){
+    state.mode = 'over';
+    running = false;
+    const t = $('over-title'), s = $('over-sub');
+    if (winner === 'draw'){ t.textContent = 'Ничья!'; s.textContent = 'Обе змейки столкнулись одновременно.'; }
+    else if (winner === 0){ t.textContent = 'Зелёная победила!'; s.textContent = 'Игрок 1 оказался быстрее. Ещё раунд?'; }
+    else { t.textContent = 'Оранжевая победила!'; s.textContent = 'Игрок 2 оказался быстрее. Ещё раунд?'; }
+    updateScores();
+    showBanner('over');
+  }
+
+  function endGame(winner){
+    displayOver(winner);
+    if (net.running && net.role==='host') broadcast();
+  }
+
+  /* ---------- Сеть ---------- */
+  const ICE = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];
+
+  function encode(desc){
+    const obj = { type: desc.type, sdp: btoa(unescape(encodeURIComponent(desc.sdp))) };
+    return JSON.stringify(obj);
+  }
+  function decode(code){
+    const obj = JSON.parse(code.trim());
+    return { type: obj.type, sdp: decodeURIComponent(escape(atob(obj.sdp))) };
+  }
+  function gatherDone(pc){
+    return new Promise(res=>{
+      if (pc.iceGatheringState === 'complete'){ res(); return; }
+      const t = setTimeout(res, 3500);
+      pc.addEventListener('icegatheringstatechange', ()=>{
+        if (pc.iceGatheringState==='complete'){ clearTimeout(t); res(); }
+      });
+    });
+  }
+
+  function send(obj){
+    if (net.dc && net.dc.readyState==='open'){
+      try { net.dc.send(JSON.stringify(obj)); } catch(e){}
+    }
+  }
+
+  function wireData(ch){
+    net.dc = ch;
+    ch.onopen = () => {
+      if (net.role==='host'){
+        setReady('Соперник подключился. Нажми «Начать дуэль».');
+        $('btn-net-start').classList.remove('hidden');
+      } else {
+        setReady('Соединение установлено. Жди старта от хоста.');
+      }
+    };
+    ch.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch(e){ return; }
+      handleNetMsg(m);
+    };
+    ch.onclose = () => {
+      setReady('Соединение закрыто.');
+      if (net.running && state.mode==='playing'){
+        state.mode='paused';
+        running=false;
+        $('pause-title').textContent='Соединение потеряно';
+        $('pause-sub').textContent='Соперник отключился.';
+        showBanner('pause');
+      }
+    };
+  }
+
+  function handleNetMsg(m){
+    if (m.t==='in' && net.role==='host'){ queueDir(1, m.d); }
+    else if (m.t==='restart' && net.role==='host'){ if (state.mode==='over') startNetHost(); }
+    else if (m.t==='start' && net.role==='guest'){ beginGuest(); }
+    else if (m.t==='state' && net.role==='guest'){ applyNetState(m.state); }
+  }
+
+  async function hostCreate(){
+    if (net.pc){ try { net.pc.close(); } catch(e){} }
+    net.role='host';
+    net.pc = new RTCPeerConnection({ iceServers: ICE });
+    net.pc.oniceconnectionstatechange = ()=>{
+      if (net.pc.iceConnectionState==='failed') setErr('Не удалось установить соединение (сеть/порты).');
+    };
+    net.dc = net.pc.createDataChannel('duel', { ordered:true });
+    wireData(net.dc);
+    const offer = await net.pc.createOffer();
+    await net.pc.setLocalDescription(offer);
+    await gatherDone(net.pc);
+    $('host-offer').value = encode(net.pc.localDescription);
+    setHostStatus('Код готов. Отправь его сопернику.');
+  }
+
+  function hostAcceptAnswer(){
+    const code = $('host-answer').value;
+    if (!code.trim()){ setErr('Вставь ответ соперника.'); return; }
+    let d; try { d = decode(code); } catch(e){ setErr('Неверный код ответа.'); return; }
+    net.pc.setRemoteDescription(d).then(()=>{
+      setHostStatus('Соединяюсь…');
+    }).catch(e=>setErr(e.message));
+  }
+
+  async function guestJoin(){
+    try{
+      net.role='guest';
+      net.pc = new RTCPeerConnection({ iceServers: ICE });
+      net.pc.ondatachannel = ev => wireData(ev.channel);
+      const offer = decode($('join-offer').value);
+      await net.pc.setRemoteDescription(offer);
+      const answer = await net.pc.createAnswer();
+      await net.pc.setLocalDescription(answer);
+      await gatherDone(net.pc);
+      $('join-answer').value = encode(net.pc.localDescription);
+      $('join-answer-block').classList.remove('hidden');
+      const st=$('join-status'); st.classList.remove('hidden'); st.textContent='Ответ готов. Отправь его хосту.';
+    } catch(e){ setErr('Ошибка: '+e.message); net.role=null; }
+  }
+
+  function serializeState(){
+    return {
+      snakes: state.snakes.map(s=>({ alive:s.alive, dir:[...s.dir], cells:s.cells.map(c=>[...c]), grow:s.grow })),
+      food: state.food ? [state.food[0], state.food[1]] : null,
+      winner: state.winner,
+      over: state.mode === 'over'
+    };
+  }
+
+  function broadcast(){
+    if (!(net.running && net.role==='host')) return;
+    send({ t:'state', state: serializeState() });
+  }
+
+  function beginGuest(){
+    net.running = true;
+    state.mode = 'playing';
+    running = true;
+    clearBanners();
+    setMsg('Игра!');
+  }
+
+  function applyNetState(raw){
+    if (!raw || !raw.snakes) return;
+    raw.snakes.forEach((r,i)=>{
+      const s = state.snakes[i];
+      s.alive = r.alive;
+      s.dir = [r.dir[0], r.dir[1]];
+      s.grow = r.grow;
+      s.cells = r.cells.map(c=>[c[0], c[1]]);
+    });
+    state.food = raw.food ? [raw.food[0], raw.food[1]] : null;
+    state.winner = raw.winner;
+    updateScores();
+    if (raw.over){
+      if (state.mode !== 'over') displayOver(raw.winner);
+    } else if (state.mode !== 'playing'){
+      state.mode = 'playing';
+    }
+  }
+
+  function startNetHost(){
+    net.running = true;
+    state.mode = 'playing';
+    resetGame();
+    clearBanners();
+    send({ t:'start' });
+    broadcast();
+    running = true;
+    setMsg('Игра!');
+  }
+
+  /* ---------- UI ---------- */
+  function clearBanners(){ ['menu','net','pause','over'].forEach(id=>$('banner-'+id).classList.add('hidden')); }
+  function showBanner(id){ clearBanners(); $('banner-'+id).classList.remove('hidden'); }
+  function setMsg(t){ $('msg').textContent = t || ''; }
+  function setReady(t){ const el=$('net-ready'); el.classList.remove('hidden'); el.textContent=t; }
+  function setHostStatus(t){ const el=$('host-status'); el.classList.remove('hidden'); el.textContent=t; }
+  function setErr(t){ const el=$('net-err'); el.classList.remove('hidden'); el.textContent=t; }
+
+  function startLocal(){
+    net.running = false;
+    state.mode = 'playing';
+    resetGame();
+    clearBanners();
+    running = true;
+    setMsg('');
+    updateScores();
+    $('btn-pause').textContent = 'Пауза';
+  }
+
+  function pauseGame(){
+    if (net.running){ setMsg('В сетевой игре пауза недоступна.'); return; }
+    running = false;
+    state.mode = 'paused';
+    $('btn-pause').textContent = 'Продолжить';
+    $('pause-title').textContent = 'Пауза';
+    $('pause-sub').textContent = 'Игра остановлена. Продолжаем?';
+    showBanner('pause');
+  }
+
+  function resumeGame(){
+    if (state.mode !== 'paused') return;
+    running = true;
+    state.mode = 'playing';
+    $('btn-pause').textContent = 'Пауза';
+    clearBanners();
+  }
+
+  function restartCurrent(){
+    if (net.running && net.role==='guest'){
+      send({ t:'restart' });
+      clearBanners();
+      setMsg('Ждём рестарта от хоста…');
+      return;
+    }
+    if (net.running && net.role==='host'){ startNetHost(); return; }
+    startLocal();
+  }
+
+  function backToMenu(){
+    if (net.pc){ try { net.pc.close(); } catch(e){} }
+    net.pc = null; net.dc = null; net.role = null; net.running = false;
+    running = false;
+    state.mode = 'menu';
+    resetGame();
+    updateScores();
+    $('btn-net-start').classList.add('hidden');
+    $('host-block').classList.add('hidden');
+    $('join-answer-block').classList.add('hidden');
+    $('host-status').classList.add('hidden');
+    $('join-status').classList.add('hidden');
+    $('net-ready').classList.add('hidden');
+    $('net-err').classList.add('hidden');
+    $('host-offer').value = ''; $('host-answer').value = '';
+    $('join-offer').value = ''; $('join-answer').value = '';
+    $('btn-pause').textContent = 'Пауза';
+    setMsg('Выбери режим и играй.');
+    showBanner('menu');
+  }
+
+  /* ---------- Счёт и полоса ---------- */
+  function updateScores(){
+    const len1 = state.snakes[0].cells.length;
+    const len2 = state.snakes[1].cells.length;
+    $('p1score').textContent = len1 * 10;
+    $('p2score').textContent = len2 * 10;
+    const h = $('health');
+    h.innerHTML = '';
+    const n = 10;
+    const ratio = (len1 + len2) ? len1/(len1+len2) : 0.5;
+    for (let i=0;i<n;i++){
+      const seg = document.createElement('i');
+      seg.className = (i/n < ratio) ? 'on-a' : 'on-b';
+      h.appendChild(seg);
+    }
+  }
+
+  /* ---------- Отрисовка ---------- */
+  function draw(){
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#0d1424';
+    ctx.fillRect(0,0,w,h);
+
+    ctx.strokeStyle = 'rgba(120,150,210,0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x=0;x<=COLS;x++){ ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,ROWS*CELL); }
+    for (let y=0;y<=ROWS;y++){ ctx.moveTo(0,y*CELL); ctx.lineTo(COLS*CELL,y*CELL); }
+    ctx.stroke();
+
+    ctx.strokeStyle='rgba(120,160,255,0.35)';
+    ctx.lineWidth=2;
+    ctx.strokeRect(1,1,COLS*CELL-2,ROWS*CELL-2);
+
+    if (state.food){
+      const [fx,fy]=state.food;
+      const pulse = 1 + Math.sin(Date.now()/220)*0.08;
+      ctx.beginPath();
+      ctx.arc(fx*CELL+CELL/2, fy*CELL+CELL/2, CELL*0.32*pulse, 0, Math.PI*2);
+      ctx.fillStyle = '#ff5d5d';
+      ctx.shadowColor='#ff5d5d'; ctx.shadowBlur=14;
+      ctx.fill();
+      ctx.shadowBlur=0;
+    }
+
+    state.snakes.forEach((s)=>{ if (s.alive) drawSnake(s); });
+  }
+
+  function drawSnake(s){
+    const n = s.cells.length;
+    for (let i=n-1;i>=0;i--){
+      const [x,y]=s.cells[i];
+      const fade = 1 - (i/n)*0.28;
+      const r=Math.round(s.color.r*fade), g=Math.round(s.color.g*fade), b=Math.round(s.color.b*fade);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      const pad = i===0 ? 0 : 2;
+      ctx.fillRect(x*CELL+pad, y*CELL+pad, CELL-2*pad, CELL-2*pad);
+    }
+    const head = s.cells[0];
+    const cx=head[0]*CELL+CELL/2, cy=head[1]*CELL+CELL/2;
+    const [dx,dy]=s.dir;
+    const lx=-dy, ly=dx;
+    ctx.fillStyle='#07101e';
+    ctx.beginPath(); ctx.arc(cx+dx*4+lx*5, cy+dy*4+ly*5, 2.2, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx+dx*4-lx*5, cy+dy*4-ly*5, 2.2, 0, Math.PI*2); ctx.fill();
+  }
+
+  /* ---------- Цикл ---------- */
+  // Симуляция тикает в отдельном Worker: его таймеры не «засыпают» в фоне, как requestAnimationFrame.
+  function doTick(){
+    const guest = net.running && net.role==='guest';
+    if (running && state.mode==='playing' && !guest){
+      step();
+      updateScores();
+    }
+    draw();
+  }
+  const tickWorker = (() => {
+    try {
+      const code = "var t=null;onmessage=function(e){if(e.data==='go'){if(t)clearInterval(t);t=setInterval(function(){postMessage(1)}," + TICK_MS + ");}};";
+      return new Worker(URL.createObjectURL(new Blob([code], { type:'text/javascript' })));
+    } catch(e){ return null; }
+  })();
+  if (tickWorker){
+    tickWorker.onmessage = doTick;
+    tickWorker.postMessage('go');
+  } else {
+    setInterval(doTick, TICK_MS);
+  }
+  // плавная отрисовка, когда вкладка видима (симуляцию не трогает)
+  function loop(){ rafId = requestAnimationFrame(loop); draw(); }
+  rafId = requestAnimationFrame(loop);
+
+  /* ---------- Ввод ---------- */
+  function onKeyDown(e){
+    if (['Space','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+
+    const d = DIR[e.code];
+    if (d){
+      if (net.running && net.role==='guest'){
+        if (e.code.indexOf('Arrow')===0) send({ t:'in', d });
+      } else if (net.running && net.role==='host'){
+        if (e.code.indexOf('Key')===0) queueDir(0, d);
+      } else if (state.mode==='playing' || state.mode==='paused'){
+        const player = e.code.indexOf('Key')===0 ? 0 : 1;
+        queueDir(player, d);
+      }
+      return;
+    }
+
+    if (e.code==='Space'){
+      if (state.mode==='playing') pauseGame();
+      else if (state.mode==='paused') resumeGame();
+      return;
+    }
+    if (e.code==='Enter' && state.mode==='over'){ restartCurrent(); }
+  }
+  window.addEventListener('keydown', onKeyDown);
+
+  /* ---------- Кнопки ---------- */
+  $('btn-local').addEventListener('click', startLocal);
+  $('btn-net').addEventListener('click', ()=>{
+    $('net-err').classList.add('hidden');
+    $('net-ready').classList.add('hidden');
+    showBanner('net');
+  });
+  $('btn-net-back').addEventListener('click', backToMenu);
+  $('btn-host').addEventListener('click', async ()=>{
+    setErr('');
+    $('host-block').classList.remove('hidden');
+    setHostStatus('Создаю комнату…');
+    try { await hostCreate(); }
+    catch(e){ setErr('WebRTC недоступен: '+e.message); }
+  });
+  $('btn-answer').addEventListener('click', hostAcceptAnswer);
+  $('btn-copy-offer').addEventListener('click', ()=>copyText($('host-offer')));
+  $('btn-join').addEventListener('click', guestJoin);
+  $('btn-copy-answer').addEventListener('click', ()=>copyText($('join-answer')));
+  $('btn-net-start').addEventListener('click', startNetHost);
+  $('btn-pause').addEventListener('click', ()=>{
+    if (state.mode==='playing') pauseGame();
+    else if (state.mode==='paused') resumeGame();
+  });
+  $('btn-resume').addEventListener('click', resumeGame);
+  $('btn-restart').addEventListener('click', restartCurrent);
+  $('btn-quit').addEventListener('click', backToMenu);
+  $('btn-again').addEventListener('click', restartCurrent);
+  $('btn-over-quit').addEventListener('click', backToMenu);
+
+  function copyText(el){
+    const val = el.value;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(val).then(()=>setReady('Скопировано.')).catch(()=>fallbackCopy(el));
+    } else { fallbackCopy(el); }
+  }
+  function fallbackCopy(el){
+    el.select(); document.execCommand('copy'); setReady('Скопировано.');
+  }
+
+  /* ---------- Старт ---------- */
+  resetGame();
+  updateScores();
+  setMsg('Выбери режим и играй.');
+  showBanner('menu');
+})();
+</script>
+</body>
+</html>
